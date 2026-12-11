@@ -1,0 +1,27 @@
+﻿ID,Dimension,Observation,Source,Applies to
+E1,Query / filter strategy,"A broad category filter takes 9.1 ms and returns all 5,000 expected items; latency grew 3.3x for 25x the data",Bench,A
+E2,Query / filter strategy,"B category-only filter takes 252 ms; category+price takes 267 ms but returns 214 items, not 5,000. The GSI is hash-only and price is filtered in Java",Bench; CloudCatalogRepository:99; StorageBootstrap:72-74,B
+E3,Query / filter strategy,"B price-only filter falls back to a scan: 396 ms, returning 113 of 200 (at 10k) and 101 of 500 (at 25k) with HTTP 200",Bench; CloudCatalogRepository:95-98,B
+E4,Data modelling,A save() ignores rawJson; /raw drops unknown fields and turns 1.10 into 1.1,"FileCatalogRepository:72,102; Harness",A
+E5,Data modelling,B GET and list omit attributes (Map.of()); the probe fails,CloudCatalogRepository:160; Bench probes,B
+E6,Data modelling,"B has no SKU index; existsBySku is a scan, case-sensitive",CloudCatalogRepository:113-122,B
+E7,Scaling & memory,A heap is 38 MB at 50k items and 149 MB at 200k; startup load goes from 0.2 s to 2 s; no -Xmx set,Harness; Dockerfile:18,A
+E8,Scaling & memory,"Neither implementation paginates; the list endpoint returns 5,000 items per request",CatalogController:71; Bench,Both
+E9,Scaling & memory,"POST p50 from 1k to 25k items: A 3.8 -> 43 ms, B 21 -> 162 ms",Bench,Both
+E10,Durability & concurrency,"A writes in place: 25 of 25 kill -9 runs left the file corrupt (15 MB truncated to 48 KB), and the service would not restart",FileCatalogRepository:129-130; Harness,A
+E11,Durability & concurrency,Two instances sharing one file: one create was lost despite both returning 201,Harness,A
+E12,Durability & concurrency,"SKU check-then-act is not atomic: 7 of 1,000 trials stored duplicates",CatalogService:44-50; Harness,Both
+E13,Durability & concurrency,"B putItem is unconditional (no attribute_not_exists, no conditional SKU check)",CloudCatalogRepository:70,B
+E14,Consistency,A updates memory before flush: a failed write returns 500 yet the item stays readable until restart,"FileCatalogRepository:74-75,119-122; Harness",A
+E15,Consistency,B has no compensation: a failed DynamoDB put or S3 delete leaves an orphaned S3 object,"CloudCatalogRepository:61-72,124-136",B
+E16,Consistency,"B /raw reads S3 only, so orphans return 200 while GET /{id} returns 404; getItem has no consistentRead(true)","CloudCatalogRepository:76-79,102-111",B
+E17,Operational complexity & local dev,B compose has no LocalStack volume; AWS config is hard-wired to LocalStack; createBucket has no LocationConstraint,docker-compose.yml:9-14; AwsConfig:23-40; StorageBootstrap:49-56,B
+E18,Operational complexity & local dev,"Bulk-load POST p50: A 101 ms, B 377 ms",Bench,Both
+E19,Configuration & repository boundary,Neither project contains @Profile or @ConditionalOnProperty; CatalogProperties.mode is never read,grep; CatalogProperties:19,Both
+E20,Configuration & repository boundary,"Service, controller, mapper, model and DTO files are byte-identical in both projects",diff,Both
+E21,Configuration & repository boundary,"B fails 3 of 4 probes A passes: attributes missing, case-sensitive category, case-sensitive SKU. Both fail the padded-SKU probe",Bench probes,B
+E22,Testability,"A tests: temp-dir repository tests and an integration test, but none for crash, concurrency or reload; load() is package-private",A tests; FileCatalogRepository:49,A
+E23,Testability,B tests: controller test with a hand-written fake; the real repository has no test; the fake hides E5 and E21,CatalogControllerTest:87-123,B
+E24,Processing speed,"Lookup p50: A 0.76 ms, B 4.51 ms; both flat as size grows",Bench,Both
+E25,Processing speed,"Category filter growth for 25x the data: A 3.3x, B 15.4x",Bench,Both
+E26,Processing speed,"Lookup during writes: p50 A 2.6 -> 38 ms, B about 6.5 ms flat; p99 at 25k A 67 ms, B 154 ms",Bench,Both
